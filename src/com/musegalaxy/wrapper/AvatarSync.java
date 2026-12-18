@@ -128,6 +128,15 @@ import java.util.List;
  *    swaps Ruang Hampa/header/bubbles/sidebar live.
  * Only the avatar image is read — never passwords, tokens, or
  * chat content.
+ * Omega v3.4 (Joe: "kenapa avatarmu ga sinkron"): the scanner
+ * had cached a fluffy beige creature for Omega instead of the
+ * NieR: Automata final-boss avatar Joe chose. Omega (center)
+ * is now PINNED to the bundled boss portrait
+ * (assets/team/omega-full.png full-body for Ruang Hampa,
+ * assets/team/omega.jpg portrait for badges): the cached
+ * scanner avatar is deleted/ignored on upgrade, scans are
+ * no-ops, and nothing live can overwrite it. Alpha/Beta/Gamma
+ * live sync is untouched; login/token sync unchanged.
  */
 final class AvatarSync {
 
@@ -146,6 +155,8 @@ final class AvatarSync {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final List<WeakReference<AvatarBadge>> badges =
             new ArrayList<>();
+    /** Omega v3.4: center APK pins the bundled NieR boss. */
+    private final boolean pinned;
     private Bitmap bitmap;          // live-captured avatar
     private Bitmap bundled;         // bundled fallback (lazy)
     private boolean bundledTried;
@@ -169,12 +180,25 @@ final class AvatarSync {
         this.context = context.getApplicationContext();
         this.webView = webView;
         this.config = config;
+        this.pinned = config.isCenter();
         SharedPreferences prefs =
                 context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         sourceUrl = prefs.getString("source_url", "");
         contentHash = prefs.getString("content_hash", "");
         File cache = new File(context.getFilesDir(), CACHE_FILE);
-        if (cache.isFile()) {
+        if (pinned) {
+            // Omega v3.4: drop the wrong scanner cache (fluffy
+            // creature) for good; the bundled boss shows instead.
+            if (cache.isFile()) {
+                //noinspection ResultOfMethodCallIgnored
+                cache.delete();
+            }
+            bitmap = null;
+            sourceUrl = "";
+            contentHash = "";
+            prefs.edit().remove("source_url")
+                    .remove("content_hash").apply();
+        } else if (cache.isFile()) {
             try {
                 Bitmap cached = BitmapFactory.decodeFile(
                         cache.getAbsolutePath());
@@ -193,7 +217,7 @@ final class AvatarSync {
         // fallback shows immediately, and only a validated
         // high-confidence current-avatar capture (auto-sync runs
         // on start/login) replaces it. Supersedes epoch 4.
-        if (prefs.getInt("cache_v", 1) < 5) {
+        if (!pinned && prefs.getInt("cache_v", 1) < 5) {
             if (cache.isFile()) {
                 //noinspection ResultOfMethodCallIgnored
                 cache.delete();
@@ -207,8 +231,21 @@ final class AvatarSync {
         }
     }
 
-    /** Live avatar if captured, else the bundled fallback. */
+    /** Live avatar if captured, else the bundled fallback.
+     *  Omega (pinned): always the bundled NieR boss full-body. */
     Bitmap bitmap() {
+        if (pinned) {
+            if (!bundledTried) {
+                bundledTried = true;
+                try (InputStream in = context.getAssets()
+                        .open("team/omega-full.png")) {
+                    bundled = BitmapFactory.decodeStream(in);
+                } catch (Exception ignored) {
+                    bundled = null;
+                }
+            }
+            return bundled;
+        }
         if (bitmap != null) {
             return bitmap;
         }
@@ -230,12 +267,23 @@ final class AvatarSync {
     }
 
     boolean hasLiveAvatar() {
-        return bitmap != null;
+        // Pinned Omega always has its boss avatar (no sync hint).
+        return pinned || bitmap != null;
+    }
+
+    /** Portrait for circular badges (Omega: bundled boss head/
+     *  upper-body crop; others: same as bitmap()). */
+    Bitmap badgeBitmap() {
+        if (pinned) {
+            Bitmap portrait = TeamAvatars.bitmap(context, "omega");
+            return portrait != null ? portrait : bitmap();
+        }
+        return bitmap();
     }
 
     void register(AvatarBadge badge) {
         badges.add(new WeakReference<>(badge));
-        badge.applyAvatar(bitmap());
+        badge.applyAvatar(badgeBitmap());
     }
 
     /** Scan the visible muse.ai page for the account avatar. */
@@ -249,6 +297,13 @@ final class AvatarSync {
      * The view is only read (DOM scan); never navigated/clicked.
      */
     void scanIn(WebView view, ScanCallback callback) {
+        if (pinned) {
+            // Omega v3.4: pinned boss avatar; scanner never runs.
+            if (callback != null) {
+                callback.onDone(true);
+            }
+            return;
+        }
         if (scanInFlight || view == null) {
             if (callback != null) {
                 callback.onDone(bitmap != null);
@@ -667,7 +722,7 @@ final class AvatarSync {
 
     private void applyFound(Bitmap found, String url,
                             boolean highConf) {
-        if (!isUsable(found, highConf)) {
+        if (pinned || !isUsable(found, highConf)) {
             return;
         }
         ByteArrayOutputStream png = new ByteArrayOutputStream();
@@ -702,7 +757,7 @@ final class AvatarSync {
                 if (badge == null) {
                     it.remove();
                 } else {
-                    badge.applyAvatar(bitmap());
+                    badge.applyAvatar(badgeBitmap());
                 }
             }
             if (onChange != null) {

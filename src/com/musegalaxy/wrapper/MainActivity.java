@@ -8,7 +8,13 @@ import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -25,6 +31,7 @@ import android.os.Looper;
 import android.os.StatFs;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -44,6 +51,7 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -115,7 +123,7 @@ public class MainActivity extends Activity {
     private FrameLayout homeContainer;
     private GalaxyView galaxyView;
     private View scrim;
-    private LinearLayout sidebar;
+    private FrameLayout sidebar;
     private LinearLayout memoryPanel;
     private LinearLayout tokenPanel;
     private TextView chipStatus;
@@ -145,25 +153,21 @@ public class MainActivity extends Activity {
     private String tokenStage = "";
     private int tokenReadSeq;
     private String tokenLastDiag = "";
-    private Button sidebarOrbitButton;
-    private Button sidebarMuseTalkButton;
-    private Button sidebarAgentButton;
-    private Button sidebarQuestButton;
-    private Button sidebarDatabankButton;
-    private Button sidebarMemoryButton;
-    private Button sidebarTokenButton;
+    private View sidebarOrbitButton;
+    private View sidebarMuseTalkButton;
+    private View sidebarAgentButton;
+    private View sidebarQuestButton;
+    private View sidebarDatabankButton;
+    private View sidebarMemoryButton;
+    private View sidebarTokenButton;
     private Button hamburgerButton;
-    // Orbit-only overlay views (title, hint, bottom menu). The
+    // Orbit-only overlay views (title, hint). The
     // chips/hamburger above join them in
     // updateOrbitOverlayVisibility(): they must never bleed over
     // Ruang Hampa / panels (v3.6 fix — their elevation drew them
     // above the void despite z-order).
     private LinearLayout orbitTitleBlock;
     private TextView orbitHint;
-    private LinearLayout orbitBottomMenu;
-    private LinearLayout pusatPanel;
-    private View pusatScrim;
-    private boolean pusatOpen;
     private View panelScrim;
     private SpacePanels spacePanels;
     private AvatarSync avatarSync;
@@ -178,8 +182,8 @@ public class MainActivity extends Activity {
     private boolean avatarAutoRunning;
     private long avatarAutoLastMs;
     private RuangHampaView ruangHampa;
-    private Button sidebarRuangButton;
-    private Button sidebarPanelButton;
+    private View sidebarRuangButton;
+    private View sidebarPanelButton;
     private boolean ruangOpen;
     private boolean returnToRuang;
     private LinearLayout chatContainer;
@@ -363,6 +367,11 @@ public class MainActivity extends Activity {
      * the visible WebView is never navigated.
      */
     private void autoSyncAvatar(boolean force) {
+        if (selfConfig.isCenter()) {
+            // Omega v3.4: avatar pinned to the bundled NieR boss;
+            // no hidden-WebView avatar scan (login/token untouched).
+            return;
+        }
         if (avatarSync == null || avatarAutoRunning) {
             return;
         }
@@ -554,9 +563,9 @@ public class MainActivity extends Activity {
         chipDuration = statusChip();
         addChip(chipDuration, Gravity.CENTER, 0, dp(204));
 
-        // Hint at the bottom (above the bottom menu in Omega only;
-        // agent APKs have no bottom bar, navigation is planet tap +
-        // hamburger sidebar).
+        // Hint at the bottom. Omega v3.4 (Joe): the bottom dock
+        // (Obrolan/Orbit/Pusat) is removed entirely; navigation is
+        // planet/orb tap + hamburger sidebar.
         TextView hint = new TextView(this);
         orbitHint = hint;
         hint.setText(selfConfig.isCenter()
@@ -580,13 +589,8 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         hintParams.gravity = Gravity.BOTTOM;
-        hintParams.bottomMargin = selfConfig.isCenter() ? dp(104) : dp(28);
+        hintParams.bottomMargin = dp(28);
         homeContainer.addView(hint, hintParams);
-
-        if (selfConfig.isCenter()) {
-            buildBottomMenu();
-            buildPusatPanel();
-        }
 
         if (hasOnlinePanels()) {
             buildRuangHampa();
@@ -594,31 +598,6 @@ public class MainActivity extends Activity {
         buildDiagnosticPanels();
         buildSidebar();
         updateStatusChips();
-    }
-
-    /** Bottom menu bar — Omega center APK only, not in Alpha-Penta. */
-    private void buildBottomMenu() {
-        LinearLayout bottomMenu = new LinearLayout(this);
-        orbitBottomMenu = bottomMenu;
-        bottomMenu.setOrientation(LinearLayout.HORIZONTAL);
-        bottomMenu.setGravity(Gravity.CENTER);
-        bottomMenu.setPadding(dp(10), dp(10), dp(10), dp(10));
-        bottomMenu.setBackground(roundedPanel(
-                Color.argb(120, 16, 22, 40), dp(26),
-                Color.argb(70, 150, 175, 230)));
-
-        bottomMenu.addView(menuButton("Obrolan", true, v -> openChat()));
-        bottomMenu.addView(menuButton("Orbit", false, v -> showSection("orbit")));
-        bottomMenu.addView(menuButton("Pusat", false, v -> togglePusat(true)));
-
-        FrameLayout.LayoutParams menuParams = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        menuParams.gravity = Gravity.BOTTOM;
-        menuParams.leftMargin = dp(20);
-        menuParams.rightMargin = dp(20);
-        menuParams.bottomMargin = dp(24);
-        homeContainer.addView(bottomMenu, menuParams);
     }
 
     private TextView statusChip() {
@@ -645,7 +624,7 @@ public class MainActivity extends Activity {
 
     /**
      * Single source of truth for Orbit overlay visibility (v3.6).
-     * The Orbit title/hint/hamburger/status chips/bottom menu show
+     * The Orbit title/hint/hamburger/status chips show
      * ONLY on the plain Orbit planet view. They used to stay visible
      * over Ruang Hampa (Joe's screenshot: hamburger stacked on the
      * void's back button, "Sudah login" chip on the avatar, name/
@@ -657,7 +636,7 @@ public class MainActivity extends Activity {
      */
     private void updateOrbitOverlayVisibility() {
         boolean show = nativeShell && !ruangOpen && !chatOpen
-                && !sidebarOpen && !pusatOpen && openPanel == null
+                && !sidebarOpen && openPanel == null
                 && (spacePanels == null || !spacePanels.isVisible());
         int visibility = show ? View.VISIBLE : View.GONE;
         if (orbitTitleBlock != null) {
@@ -665,9 +644,6 @@ public class MainActivity extends Activity {
         }
         if (orbitHint != null) {
             orbitHint.setVisibility(visibility);
-        }
-        if (orbitBottomMenu != null) {
-            orbitBottomMenu.setVisibility(visibility);
         }
         if (hamburgerButton != null) {
             hamburgerButton.setVisibility(visibility);
@@ -684,28 +660,6 @@ public class MainActivity extends Activity {
         if (chipSession != null) {
             chipSession.setVisibility(visibility);
         }
-    }
-
-    private Button menuButton(String text, boolean primary,
-                              View.OnClickListener listener) {
-        Button button = new Button(this);
-        button.setText(text);
-        button.setTextSize(15);
-        button.setAllCaps(false);
-        button.setTextColor(primary ? Color.rgb(5, 8, 16) : Color.WHITE);
-        button.setBackground(roundedPanel(
-                primary ? Color.rgb(225, 235, 255) : Color.argb(90, 60, 78, 120),
-                dp(18), Color.TRANSPARENT));
-        button.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-            listener.onClick(v);
-        });
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                0, dp(52), 1f);
-        params.leftMargin = dp(5);
-        params.rightMargin = dp(5);
-        button.setLayoutParams(params);
-        return button;
     }
 
     // ------------------------------------------------------------------
@@ -740,13 +694,395 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
-        sidebar = new LinearLayout(this);
-        sidebar.setOrientation(LinearLayout.VERTICAL);
-        sidebar.setPadding(dp(20), statusBarHeight() + dp(20), dp(20), dp(20));
-        sidebar.setBackground(sidebarDrawable());
+        sidebar = new FrameLayout(this);
         sidebar.setElevation(dp(16));
         sidebar.setVisibility(View.GONE);
+        if (selfConfig.isCenter()) {
+            // Omega v3.6: deep-space nebula backdrop behind the menu.
+            sidebar.addView(new SidebarBackdrop(this),
+                    new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        LinearLayout menu = new LinearLayout(this);
+        menu.setOrientation(LinearLayout.VERTICAL);
+        menu.setPadding(dp(18), statusBarHeight() + dp(16), dp(18),
+                dp(16));
+        if (!selfConfig.isCenter()) {
+            menu.setBackground(sidebarDrawable());
+        }
+        sidebar.addView(menu, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
 
+        if (selfConfig.isCenter()) {
+            buildCenterSidebar(menu);
+        } else {
+            buildAgentSidebar(menu);
+        }
+
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                dp(280), ViewGroup.LayoutParams.MATCH_PARENT);
+        params.gravity = Gravity.LEFT;
+        homeContainer.addView(sidebar, params);
+        refreshSidebarActive();
+    }
+
+    /**
+     * Omega v3.6 eye-catching sidebar (Joe: "panel menunya dibikin
+     * lebih eyecatching dong"): pinned NieR boss header with
+     * silver-gold glow ring, login pill, team mini-stack, grouped
+     * menu rows (ORBIT / TIM / SISTEM) with per-menu colored icon
+     * chips, chevrons, bright gradient selected row, press-scale
+     * feedback, version footer. Same 9 entries and navigation as
+     * v3.5; agent APK sidebars are unchanged.
+     */
+    private void buildCenterSidebar(LinearLayout menu) {
+        // Header: boss portrait + name/subtitle.
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+
+        FrameLayout portraitWrap = new FrameLayout(this);
+        View glow = new View(this);
+        GradientDrawable glowBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.argb(150, 232, 214, 170),
+                        Color.argb(40, 120, 150, 255)});
+        glowBg.setShape(GradientDrawable.OVAL);
+        glow.setBackground(glowBg);
+        portraitWrap.addView(glow, new FrameLayout.LayoutParams(
+                dp(66), dp(66)));
+        AvatarSync.AvatarBadge boss = TeamAvatars.badgeForSender(
+                this, dp(58), "Omega");
+        FrameLayout.LayoutParams bossParams = new FrameLayout.LayoutParams(
+                dp(58), dp(58));
+        bossParams.gravity = Gravity.CENTER;
+        portraitWrap.addView(boss, bossParams);
+        header.addView(portraitWrap, new LinearLayout.LayoutParams(
+                dp(66), dp(66)));
+
+        LinearLayout titleBlock = new LinearLayout(this);
+        titleBlock.setOrientation(LinearLayout.VERTICAL);
+        titleBlock.setPadding(dp(12), 0, 0, 0);
+        TextView headerName = new TextView(this);
+        headerName.setText("Omega");
+        headerName.setTextSize(27);
+        headerName.setTypeface(Typeface.create("sans-serif",
+                Typeface.BOLD));
+        headerName.setLetterSpacing(0.06f);
+        headerName.setTextColor(Color.WHITE);
+        titleBlock.addView(headerName);
+        TextView subtitle = new TextView(this);
+        subtitle.setText("Agent utama • Muse Galaxy");
+        subtitle.setTextSize(12);
+        subtitle.setTextColor(Color.argb(190, 190, 205, 235));
+        titleBlock.addView(subtitle);
+        header.addView(titleBlock);
+        menu.addView(header);
+
+        // Login status pill (text/color refreshed in
+        // updateStatusChips).
+        sidebarStatus = new TextView(this);
+        sidebarStatus.setTextSize(12.5f);
+        sidebarStatus.setTypeface(Typeface.create("sans-serif-medium",
+                Typeface.NORMAL));
+        sidebarStatus.setTextColor(Color.rgb(134, 239, 172));
+        sidebarStatus.setPadding(dp(12), dp(5), dp(12), dp(5));
+        GradientDrawable pill = new GradientDrawable();
+        pill.setShape(GradientDrawable.RECTANGLE);
+        pill.setCornerRadius(dp(20));
+        pill.setColor(Color.argb(46, 34, 197, 94));
+        pill.setStroke(Math.max(1, dp(1)),
+                Color.argb(120, 74, 222, 128));
+        sidebarStatus.setBackground(pill);
+        LinearLayout.LayoutParams pillParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        pillParams.topMargin = dp(12);
+        menu.addView(sidebarStatus, pillParams);
+
+        // Team mini-stack under the header.
+        LinearLayout teamRow = new LinearLayout(this);
+        teamRow.setOrientation(LinearLayout.HORIZONTAL);
+        teamRow.setGravity(Gravity.CENTER_VERTICAL);
+        teamRow.addView(TeamAvatars.stack(this, dp(30), avatarSync));
+        TextView teamLabel = new TextView(this);
+        teamLabel.setText("  Alpha • Beta • Gamma");
+        teamLabel.setTextSize(12);
+        teamLabel.setTextColor(Color.argb(175, 190, 205, 235));
+        teamRow.addView(teamLabel);
+        LinearLayout.LayoutParams teamParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        teamParams.topMargin = dp(12);
+        teamParams.bottomMargin = dp(4);
+        menu.addView(teamRow, teamParams);
+
+        // Scrollable grouped rows so short screens never clip.
+        ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setPadding(0, dp(4), 0, dp(4));
+
+        rows.addView(sidebarGroupHeader("ORBIT"));
+        sidebarOrbitButton = centerSidebarItem("🪐", "Orbit", "orbit",
+                Color.rgb(245, 196, 81));
+        rows.addView(sidebarOrbitButton);
+        sidebarRuangButton = centerSidebarItem("🌌", "Ruang Hampa",
+                "ruang", Color.rgb(155, 123, 255));
+        rows.addView(sidebarRuangButton);
+
+        rows.addView(sidebarGroupHeader("TIM"));
+        sidebarMuseTalkButton = centerSidebarItem("💬", "Muse Talk",
+                "musetalk", Color.rgb(56, 189, 248));
+        rows.addView(sidebarMuseTalkButton);
+        sidebarAgentButton = centerSidebarItem("🤖", "Agent", "agent",
+                Color.rgb(251, 113, 133));
+        rows.addView(sidebarAgentButton);
+        sidebarQuestButton = centerSidebarItem("🎯", "Quest", "quest",
+                Color.rgb(251, 146, 60));
+        rows.addView(sidebarQuestButton);
+        sidebarDatabankButton = centerSidebarItem("🗄", "Data Bank",
+                "databank", Color.rgb(45, 212, 191));
+        rows.addView(sidebarDatabankButton);
+
+        rows.addView(sidebarGroupHeader("SISTEM"));
+        sidebarPanelButton = centerSidebarItem("🌐", "Buka App Muse",
+                "panel", Color.rgb(96, 165, 250));
+        rows.addView(sidebarPanelButton);
+        sidebarMemoryButton = centerSidebarItem("💾", "Memory",
+                "memory", Color.rgb(244, 114, 182));
+        rows.addView(sidebarMemoryButton);
+        sidebarTokenButton = centerSidebarItem("🎟", "Token", "token",
+                Color.rgb(250, 204, 21));
+        rows.addView(sidebarTokenButton);
+
+        scroll.addView(rows, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        menu.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // Footer: hint + version.
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        footer.setPadding(0, dp(8), 0, 0);
+        TextView sidebarHint = new TextView(this);
+        sidebarHint.setText("Ketuk di luar menu atau Back");
+        sidebarHint.setTextSize(11);
+        sidebarHint.setTextColor(Color.argb(140, 190, 205, 235));
+        footer.addView(sidebarHint, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView version = new TextView(this);
+        version.setText("Omega v3.7");
+        version.setTextSize(11);
+        version.setTypeface(Typeface.create("sans-serif-medium",
+                Typeface.NORMAL));
+        version.setTextColor(Color.argb(190, 216, 196, 150));
+        footer.addView(version);
+        menu.addView(footer);
+    }
+
+    /** Tiny muted section header for the Omega sidebar groups. */
+    private TextView sidebarGroupHeader(String text) {
+        TextView header = new TextView(this);
+        header.setText(text);
+        header.setTextSize(11);
+        header.setTypeface(Typeface.create("sans-serif-medium",
+                Typeface.NORMAL));
+        header.setLetterSpacing(0.22f);
+        header.setTextColor(Color.argb(165, 170, 190, 230));
+        header.setPadding(dp(4), dp(12), 0, dp(6));
+        return header;
+    }
+
+    /** Views of one Omega sidebar row, kept in the row's tag. */
+    private static final class SidebarRow {
+        TextView label;
+        TextView chevron;
+        int accent;
+    }
+
+    /**
+     * One Omega v3.6 menu row: colored rounded icon chip, semibold
+     * label, chevron, translucent background, press-scale feedback.
+     * Selected styling is applied in styleSidebarItem.
+     */
+    private View centerSidebarItem(String icon, String label,
+            final String section, int accent) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(8), 0, dp(12), 0);
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setContentDescription(label);
+
+        TextView chip = new TextView(this);
+        chip.setText(icon);
+        chip.setTextSize(17);
+        chip.setGravity(Gravity.CENTER);
+        GradientDrawable chipBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.argb(235,
+                                Math.min(255, Color.red(accent) + 30),
+                                Math.min(255, Color.green(accent) + 30),
+                                Math.min(255, Color.blue(accent) + 30)),
+                        Color.argb(215, Color.red(accent) * 3 / 5,
+                                Color.green(accent) * 3 / 5,
+                                Color.blue(accent) * 3 / 5)});
+        chipBg.setShape(GradientDrawable.RECTANGLE);
+        chipBg.setCornerRadius(dp(12));
+        chipBg.setStroke(Math.max(1, dp(1)),
+                Color.argb(150, 255, 255, 255));
+        chip.setBackground(chipBg);
+        row.addView(chip, new LinearLayout.LayoutParams(dp(38), dp(38)));
+
+        TextView labelView = new TextView(this);
+        labelView.setText(label);
+        labelView.setTextSize(15.5f);
+        labelView.setTypeface(Typeface.create("sans-serif-medium",
+                Typeface.NORMAL));
+        labelView.setLetterSpacing(0.02f);
+        labelView.setTextColor(Color.WHITE);
+        labelView.setPadding(dp(12), 0, 0, 0);
+        row.addView(labelView, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView chevron = new TextView(this);
+        chevron.setText("›");
+        chevron.setTextSize(20);
+        chevron.setTextColor(Color.argb(150, 200, 214, 245));
+        row.addView(chevron);
+
+        SidebarRow holder = new SidebarRow();
+        holder.label = labelView;
+        holder.chevron = chevron;
+        holder.accent = accent;
+        row.setTag(holder);
+
+        row.setOnTouchListener((v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                v.animate().scaleX(0.98f).scaleY(0.98f)
+                        .setDuration(80).start();
+            } else if (event.getAction() == MotionEvent.ACTION_UP
+                    || event.getAction() == MotionEvent.ACTION_CANCEL) {
+                v.animate().scaleX(1f).scaleY(1f)
+                        .setDuration(120).start();
+            }
+            return false;
+        });
+        row.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            toggleSidebar(false);
+            showSection(section);
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
+        params.bottomMargin = dp(7);
+        row.setLayoutParams(params);
+        return row;
+    }
+
+    /**
+     * Omega v3.6 sidebar backdrop: deep-space vertical gradient
+     * (near-black violet to dark blue), subtle nebula glow blobs,
+     * tiny deterministic stars, rounded right corners and a thin
+     * silver-blue accent edge line.
+     */
+    private static final class SidebarBackdrop extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path clip = new Path();
+
+        SidebarBackdrop(Context context) {
+            super(context);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth();
+            float h = getHeight();
+            if (w <= 0 || h <= 0) {
+                return;
+            }
+            float density = getResources().getDisplayMetrics().density;
+            float radius = 28f * density;
+            clip.reset();
+            clip.moveTo(0, 0);
+            clip.lineTo(w - radius, 0);
+            clip.quadTo(w, 0, w, radius);
+            clip.lineTo(w, h - radius);
+            clip.quadTo(w, h, w - radius, h);
+            clip.lineTo(0, h);
+            clip.close();
+            canvas.save();
+            canvas.clipPath(clip);
+
+            paint.setShader(new LinearGradient(0, 0, w * 0.35f, h,
+                    new int[]{Color.rgb(24, 14, 44),
+                            Color.rgb(13, 16, 40),
+                            Color.rgb(6, 12, 34)},
+                    null, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, w, h, paint);
+
+            // Nebula glow blobs.
+            blob(canvas, w * 0.85f, h * 0.10f, w * 0.95f,
+                    Color.argb(88, 124, 92, 255));
+            blob(canvas, w * 0.05f, h * 0.42f, w * 0.80f,
+                    Color.argb(62, 56, 140, 248));
+            blob(canvas, w * 0.90f, h * 0.78f, w * 0.85f,
+                    Color.argb(52, 216, 170, 92));
+            blob(canvas, w * 0.20f, h * 0.96f, w * 0.75f,
+                    Color.argb(48, 45, 212, 191));
+
+            // Tiny deterministic stars.
+            paint.setShader(null);
+            long seed = 0x5DEECE66DL;
+            for (int i = 0; i < 90; i++) {
+                seed = (seed * 25214903917L + 11L) & ((1L << 48) - 1);
+                float x = (seed % 1000) / 1000f * w;
+                seed = (seed * 25214903917L + 11L) & ((1L << 48) - 1);
+                float y = (seed % 1000) / 1000f * h;
+                seed = (seed * 25214903917L + 11L) & ((1L << 48) - 1);
+                int alpha = 60 + (int) (seed % 140);
+                paint.setColor(Color.argb(alpha, 220, 232, 255));
+                float r = (seed % 3 == 0 ? 1.5f : 0.9f) * density;
+                canvas.drawCircle(x, y, r, paint);
+            }
+            canvas.restore();
+
+            // Thin accent edge line along the rounded right side.
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f, density));
+            paint.setColor(Color.argb(150, 150, 185, 255));
+            Path edge = new Path();
+            edge.moveTo(w - radius, density * 0.5f);
+            edge.quadTo(w - density * 0.5f, density * 0.5f,
+                    w - density * 0.5f, radius);
+            edge.lineTo(w - density * 0.5f, h - radius);
+            edge.quadTo(w - density * 0.5f, h - density * 0.5f,
+                    w - radius, h - density * 0.5f);
+            canvas.drawPath(edge, paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
+
+        private void blob(Canvas canvas, float cx, float cy,
+                float radius, int color) {
+            paint.setShader(new RadialGradient(cx, cy, radius,
+                    new int[]{color, Color.TRANSPARENT},
+                    null, Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx, cy, radius, paint);
+            paint.setShader(null);
+        }
+    }
+
+    /** Agent APK sidebar (unchanged pre-v3.6 layout). */
+    private void buildAgentSidebar(LinearLayout menu) {
         // Header: agent color dot + name + login status.
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -773,7 +1109,7 @@ public class MainActivity extends Activity {
         headerName.setLetterSpacing(0.1f);
         headerName.setTextColor(Color.WHITE);
         header.addView(headerName);
-        sidebar.addView(header);
+        menu.addView(header);
 
         sidebarStatus = new TextView(this);
         sidebarStatus.setTextSize(13);
@@ -783,7 +1119,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         statusParams.topMargin = dp(4);
         statusParams.bottomMargin = dp(18);
-        sidebar.addView(sidebarStatus, statusParams);
+        menu.addView(sidebarStatus, statusParams);
 
         // Alpha order (Joe, v3.1): Orbit, Agent, Quest, Data Bank,
         // Memory, Token. No Chat/Muse Talk room menu in Alpha: the
@@ -792,48 +1128,34 @@ public class MainActivity extends Activity {
         // Orbit/Memory/Token. No "Tutup menu" button: close via
         // tap-outside/Back.
         sidebarOrbitButton = sidebarItem("🪐  Orbit", "orbit");
-        sidebar.addView(sidebarOrbitButton);
+        menu.addView(sidebarOrbitButton);
         if (hasOnlinePanels()) {
             sidebarRuangButton = sidebarItem("🌌  Ruang Hampa", "ruang");
-            if (selfConfig.isCenter()) {
-                sidebarMuseTalkButton = sidebarItem(
-                        "💬  Muse Talk", "musetalk");
-            }
             sidebarAgentButton = sidebarItem("🤖  Agent", "agent");
             sidebarQuestButton = sidebarItem("🎯  Quest", "quest");
             sidebarDatabankButton = sidebarItem("🗄  Data Bank",
                     "databank");
-            sidebarPanelButton = sidebarItem(selfConfig.isCenter()
-                    ? "🌐  Buka App Muse" : "🌐  Panel Muse", "panel");
-            sidebar.addView(sidebarRuangButton);
-            if (sidebarMuseTalkButton != null) {
-                sidebar.addView(sidebarMuseTalkButton);
-            }
-            sidebar.addView(sidebarAgentButton);
-            sidebar.addView(sidebarQuestButton);
-            sidebar.addView(sidebarDatabankButton);
-            sidebar.addView(sidebarPanelButton);
+            sidebarPanelButton = sidebarItem("🌐  Panel Muse", "panel");
+            menu.addView(sidebarRuangButton);
+            menu.addView(sidebarAgentButton);
+            menu.addView(sidebarQuestButton);
+            menu.addView(sidebarDatabankButton);
+            menu.addView(sidebarPanelButton);
         }
         sidebarMemoryButton = sidebarItem("💾  Memory", "memory");
         sidebarTokenButton = sidebarItem("🎟  Token", "token");
-        sidebar.addView(sidebarMemoryButton);
-        sidebar.addView(sidebarTokenButton);
+        menu.addView(sidebarMemoryButton);
+        menu.addView(sidebarTokenButton);
 
         View spacer = new View(this);
-        sidebar.addView(spacer, new LinearLayout.LayoutParams(
+        menu.addView(spacer, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         TextView sidebarHint = new TextView(this);
         sidebarHint.setText("Ketuk di luar menu atau Back untuk menutup");
         sidebarHint.setTextSize(11.5f);
         sidebarHint.setTextColor(Color.argb(150, 190, 205, 235));
-        sidebar.addView(sidebarHint);
-
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                dp(280), ViewGroup.LayoutParams.MATCH_PARENT);
-        params.gravity = Gravity.LEFT;
-        homeContainer.addView(sidebar, params);
-        refreshSidebarActive();
+        menu.addView(sidebarHint);
     }
 
     private Button sidebarItem(String text, final String section) {
@@ -854,9 +1176,8 @@ public class MainActivity extends Activity {
         });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                selfConfig.isCenter() ? dp(44)
-                        : hasOnlinePanels() ? dp(48) : dp(56));
-        params.bottomMargin = selfConfig.isCenter() ? dp(6) : dp(9);
+                hasOnlinePanels() ? dp(48) : dp(56));
+        params.bottomMargin = dp(9);
         button.setLayoutParams(params);
         return button;
     }
@@ -875,14 +1196,53 @@ public class MainActivity extends Activity {
         styleSidebarItem(sidebarTokenButton, "token".equals(currentSection));
     }
 
-    private void styleSidebarItem(Button button, boolean active) {
-        if (button == null) {
+    private void styleSidebarItem(View item, boolean active) {
+        if (item == null) {
             return;
         }
-        button.setTextColor(Color.WHITE);
-        button.setBackground(active
-                ? accentGradient(dp(16))
-                : glassDrawable(dp(16), 95));
+        if (item instanceof Button) {
+            Button button = (Button) item;
+            button.setTextColor(Color.WHITE);
+            button.setBackground(active
+                    ? accentGradient(dp(16))
+                    : glassDrawable(dp(16), 95));
+            return;
+        }
+        // Omega v3.6 custom row.
+        SidebarRow holder = (SidebarRow) item.getTag();
+        if (holder == null) {
+            return;
+        }
+        if (active) {
+            GradientDrawable bg = new GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{Color.rgb(238, 245, 255),
+                            Color.rgb(168, 203, 255),
+                            Color.rgb(110, 168, 254)});
+            bg.setShape(GradientDrawable.RECTANGLE);
+            bg.setCornerRadius(dp(16));
+            bg.setStroke(Math.max(1, dp(1)),
+                    Color.argb(220, 255, 255, 255));
+            item.setBackground(bg);
+            item.setElevation(dp(6));
+            holder.label.setTextColor(Color.rgb(11, 18, 38));
+            holder.chevron.setTextColor(Color.argb(190, 11, 18, 38));
+        } else {
+            GradientDrawable bg = new GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{Color.argb(44, 255, 255, 255),
+                            Color.argb(20, 190, 210, 255)});
+            bg.setShape(GradientDrawable.RECTANGLE);
+            bg.setCornerRadius(dp(16));
+            bg.setStroke(Math.max(1, dp(1)),
+                    Color.argb(105, Color.red(holder.accent),
+                            Color.green(holder.accent),
+                            Color.blue(holder.accent)));
+            item.setBackground(bg);
+            item.setElevation(dp(2));
+            holder.label.setTextColor(Color.WHITE);
+            holder.chevron.setTextColor(Color.argb(150, 200, 214, 245));
+        }
     }
 
     private void toggleSidebar(boolean open) {
@@ -1424,6 +1784,14 @@ public class MainActivity extends Activity {
         if (sidebarStatus != null) {
             sidebarStatus.setText(chipStatus.getText() + "  •  "
                     + chipDuration.getText());
+            if (selfConfig != null && selfConfig.isCenter()) {
+                // Omega v3.6 login pill color follows the state.
+                sidebarStatus.setTextColor("in".equals(state)
+                        ? Color.rgb(134, 239, 172)
+                        : "out".equals(state)
+                                ? Color.rgb(252, 211, 106)
+                                : Color.argb(200, 190, 205, 235));
+            }
         }
         if (ruangHampa != null) {
             ruangHampa.setStatus(chipStatus.getText() + "  •  "
@@ -2309,121 +2677,6 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    /** Pusat Kendali panel (Omega v3.0 bottom dock "Pusat"). */
-    private void buildPusatPanel() {
-        pusatScrim = new View(this);
-        pusatScrim.setBackgroundColor(Color.argb(150, 0, 0, 0));
-        pusatScrim.setElevation(dp(12));
-        pusatScrim.setVisibility(View.GONE);
-        pusatScrim.setOnClickListener(v -> togglePusat(false));
-        homeContainer.addView(pusatScrim, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-
-        pusatPanel = new LinearLayout(this);
-        pusatPanel.setOrientation(LinearLayout.VERTICAL);
-        pusatPanel.setPadding(dp(20), dp(18), dp(20), dp(16));
-        pusatPanel.setBackground(roundedPanel(
-                Color.argb(235, 10, 14, 28), dp(26),
-                Color.argb(90, 170, 195, 240)));
-        pusatPanel.setElevation(dp(16));
-        pusatPanel.setVisibility(View.GONE);
-
-        TextView eyebrow = new TextView(this);
-        eyebrow.setText("P U S A T   K E N D A L I");
-        eyebrow.setTextSize(11);
-        eyebrow.setLetterSpacing(0.18f);
-        eyebrow.setTextColor(Color.argb(200, 175, 200, 240));
-        pusatPanel.addView(eyebrow);
-        TextView title = new TextView(this);
-        title.setText("Omega");
-        title.setTextSize(26);
-        title.setTypeface(Typeface.create("sans-serif-light",
-                Typeface.NORMAL));
-        title.setTextColor(Color.WHITE);
-        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        titleParams.bottomMargin = dp(8);
-        pusatPanel.addView(title, titleParams);
-
-        // Omega v3.3: team avatar stack (Omega live + Alpha/Beta/
-        // Gamma portraits) under the Pusat Kendali title.
-        LinearLayout teamStack = TeamAvatars.stack(this, dp(36),
-                avatarSync);
-        LinearLayout.LayoutParams stackParams =
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
-        stackParams.bottomMargin = dp(12);
-        pusatPanel.addView(teamStack, stackParams);
-
-        String[][] items = {
-                {"💬  Muse Talk", "musetalk"},
-                {"🤖  Agent", "agent"},
-                {"🎯  Quest", "quest"},
-                {"🗄  Data Bank", "databank"},
-                {"🌌  Ruang Hampa", "ruang"},
-                {"🌐  Buka App Muse", "panel"},
-                {"💾  Memory", "memory"},
-                {"🎟  Token", "token"},
-        };
-        for (String[] item : items) {
-            final String section = item[1];
-            Button button = new Button(this);
-            button.setText(item[0]);
-            button.setTextSize(16);
-            button.setAllCaps(false);
-            button.setTextColor(Color.WHITE);
-            button.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-            button.setPadding(dp(18), 0, dp(18), 0);
-            button.setBackground(glassDrawable(dp(16), 95));
-            button.setOnClickListener(v -> {
-                v.performHapticFeedback(
-                        HapticFeedbackConstants.VIRTUAL_KEY);
-                togglePusat(false);
-                showSection(section);
-            });
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
-            params.bottomMargin = dp(8);
-            pusatPanel.addView(button, params);
-        }
-
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.gravity = Gravity.BOTTOM;
-        params.leftMargin = dp(18);
-        params.rightMargin = dp(18);
-        params.bottomMargin = dp(96);
-        homeContainer.addView(pusatPanel, params);
-    }
-
-    private void togglePusat(boolean open) {
-        pusatOpen = open;
-        if (pusatScrim != null) {
-            pusatScrim.setVisibility(open ? View.VISIBLE : View.GONE);
-        }
-        if (pusatPanel != null) {
-            if (open) {
-                pusatPanel.setAlpha(0f);
-                pusatPanel.setTranslationY(dp(24));
-                pusatPanel.setVisibility(View.VISIBLE);
-                pusatPanel.animate().alpha(1f).translationY(0f)
-                        .setDuration(240).start();
-            } else {
-                pusatPanel.animate().alpha(0f).translationY(dp(24))
-                        .setDuration(180)
-                        .withEndAction(() -> {
-                            if (!pusatOpen) {
-                                pusatPanel.setVisibility(View.GONE);
-                            }
-                        }).start();
-            }
-        }
-        updateOrbitOverlayVisibility();
-    }
-
     private void openAgentApp(int orbIndex) {
         if (orbIndex < 0 || orbIndex >= orbConfigs.size()) {
             return;
@@ -2611,11 +2864,10 @@ public class MainActivity extends Activity {
     /**
      * Omega v3.2 (Joe): "Panel Muse" opens the official Muse
      * Android app (com.facebook.aura) instead of the internal
-     * WebView. Dock "Obrolan" still opens the internal muse.ai
-     * panel, where Joe logs in once so avatar/token sync keep
-     * working. Agent APKs keep the internal panel. If the
-     * official app is missing or refuses to launch, fall back to
-     * the internal panel with a toast.
+     * WebView. The internal muse.ai panel remains only as the
+     * fallback when the official app is missing or refuses to
+     * launch (with a toast); login/token sync machinery is
+     * unchanged. Agent APKs keep the internal panel.
      */
     private void openOfficialMuseApp() {
         if (!selfConfig.isCenter()) {
@@ -2771,10 +3023,6 @@ public class MainActivity extends Activity {
     }
 
     private void handleBack() {
-        if (pusatOpen) {
-            togglePusat(false);
-            return;
-        }
         if (sidebarOpen) {
             toggleSidebar(false);
             return;

@@ -1067,6 +1067,96 @@ perubahan perilaku lain (sistem matahari + Buka App Muse utuh).
 Omega versionCode 8; APK lain dan server tidak disentuh (hash
 terverifikasi tidak berubah).
 
+## Omega v3.4 (2026-12-18 malam) — avatar boss NieR, tanpa dock, tipografi Muse Talk
+
+Tiga revisi Joe dari screenshot. 1) Avatar Omega tidak sinkron
+(scanner menyimpan makhluk krem berbulu, bukan boss NieR:
+Automata pilihan Joe) — sekarang avatar Omega **dipin** ke
+potret boss yang dibundel di APK Omega saja
+(`assets-team/team/omega-full.png` full-body transparan untuk
+Ruang Hampa, `omega.jpg` potret kepala/badan atas untuk badge
+bubble, stack header Muse Talk, sidebar, dan Pusat Kendali,
+ring silver-gold). Untuk varian center cache scanner dihapus/
+diabaikan saat upgrade, scan dan auto-sync WebView tersembunyi
+jadi no-op, jadi tidak ada gambar live yang bisa menimpanya.
+Sinkron live Alpha/Beta/Gamma, login, dan token tidak berubah.
+2) Tiga menu bawah (Obrolan/Orbit/Pusat) dihapus total dari
+Orbit home; hint duduk bersih di bawah. Sidebar Omega menambah
+"Panel Internal" (panel muse.ai internal untuk login sinkron
+sekali, beda dari "Buka App Muse" yang membuka app resmi) dan
+"Pusat Kendali"; panel Pusat juga mencantumkan Panel Internal.
+3) Font/paragraf room Muse Talk dirapikan eye-catching: nama
+pengirim bold berwarna per agent (Alpha merah, Beta biru, Gamma
+emerald, Omega silver-gold, Joe emas), timestamp kecil muted,
+body 15sp line spacing 1.35, jeda paragraf dipertahankan,
+bubble gradien gelap bertinta warna pengirim dengan bar aksen
+dan sudut asimetris, lebar maksimum ~82% layar, chip pemisah
+tanggal (Hari ini/Kemarin/tanggal), id/URL panjang wrap bersih,
+file card tetap jalan. Kode bubble yang sama dipakai DM Agent.
+Omega versionCode 9; APK lain dan server tidak disentuh (hash
+terverifikasi tidak berubah).
+
+## Omega v3.5 (2026-12-18 malam) — sidebar tanpa Panel Internal & Pusat Kendali
+
+Joe dari screenshot sidebar: "menu panel internal sama pusat
+kendali gausah ada". Entri sidebar "Panel Internal" dan "Pusat
+Kendali" dihapus, UI panel Pusat beserta semua titik masuknya
+dihapus total. Sidebar Omega final: Orbit, Ruang Hampa, Muse
+Talk, Agent, Quest, Data Bank, Buka App Muse, Memory, Token
+(baris sidebar kembali lebih lega 48dp). Kode panel muse.ai
+internal tetap ada hanya sebagai fallback "Buka App Muse" bila
+app resmi tidak ditemukan; mesin login/token/sinkron avatar
+tidak berubah. Sisanya v3.4 utuh (avatar boss NieR terpin,
+tanpa dock, tipografi Muse Talk, sistem matahari). Omega
+versionCode 10; APK lain dan server tidak disentuh (hash
+terverifikasi tidak berubah).
+
+## Omega v3.6 (2026-12-18 malam) — panel menu sidebar eye-catching
+
+Joe: "panel menunya dibikin lebih eyecatching dong". Sidebar
+Omega didesain ulang (sidebar APK agent tidak berubah):
+backdrop deep-space nebula (gradien violet ke biru gelap,
+blob glow, bintang kecil, sudut kanan membulat, garis aksen
+tipis di tepi), header potret boss NieR terpin lebih besar
+dengan ring glow silver-gold + "Omega" bold + subjudul
+"Agent utama • Muse Galaxy", pill status login (titik hijau
++ durasi, warna mengikuti status), stack mini avatar tim
+(Omega/Alpha/Beta/Gamma) di bawah header, baris menu
+berkelompok ORBIT (Orbit/Ruang Hampa) / TIM (Muse Talk/
+Agent/Quest/Data Bank) / SISTEM (Buka App Muse/Memory/
+Token) dengan chip ikon membulat berwarna per menu, label
+semibold, chevron, baris translusen, baris terpilih gradien
+silver-blue terang dengan teks gelap + border glow, feedback
+tekan mengecil, area baris bisa di-scroll agar tidak terpotong
+di layar pendek, footer hint + label "Omega v3.6". Sembilan
+entri dan navigasi sama persis v3.5. Omega versionCode 11;
+APK lain dan server tidak disentuh (hash terverifikasi tidak
+berubah).
+
+## Omega v3.7 (2026-12-18 malam) — Ruang Hampa kantor 3D free camera
+
+Joe (screenshot Ruang Hampa): para agent bekerja memakai komputer
+di meja masing-masing, Omega punya meja sendiri di belakang para
+agent untuk mengawasi, konsep 3D free camera yang bisa digeser dan
+di-zoom sebebas mungkin. Ruang Hampa Omega sekarang kantor 3D
+(`OfficeSceneView`, OpenGL ES 2.0, geometri low-poly prosedural):
+Alpha/Beta/Gamma versi chibi (A2 rambut putih panjang, 2B bob
+silver + blindfold, 9S rambut silver acak + blindfold) duduk di
+meja baris depan mengetik di monitor menyala dengan code bar
+berjalan, mug/lampu/lampu keyboard warna aksen, nameplate +
+titik status hijau, sesekali stretching; Omega (rambut putih
+panjang, mata merah, pola tribal) di meja eksekutif lebih besar
+bertrim emas di platform terangkat di belakang mereka dengan tiga
+monitor, menoleh kiri-kanan mengawasi. Ruangan cozy gelap:
+jendela starfield + bulan/planet, sign MUSE GALAXY menyala, rak
+buku, tanaman, lampu lantai + lampu gantung, karpet, jam dinding,
+whiteboard chart, debu melayang. Kamera bebas: geser satu jari
+orbit yaw/pitch, cubit zoom 2,0–26 (close-up sampai seluruh
+ruangan), geser dua jari pan, ketuk dua kali reset, ada inersia.
+Header/tombol sama, hint diperbarui, nama lebih ringkas. Ruang
+Hampa APK agent tidak berubah. Omega versionCode 12; APK lain dan
+server tidak disentuh (hash terverifikasi tidak berubah).
+
 ## Signing
 
 APK ditandatangani dengan keystore rilis yang dibuat sekali di

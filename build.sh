@@ -405,12 +405,83 @@ export PATH="$JAVA_HOME/bin:$PATH"
 # ring now uses the badge accent color. No other behavior change
 # (sun orbit / Buka App Muse intact). Omega ONLY; server
 # untouched.
+# Omega v3.4 (code 9): Joe's 3 revisions 2026-12-18.
+# 1) Omega avatar PINNED to the NieR: Automata final boss Joe
+# chose (bundled assets-team/team/omega-full.png full-body for
+# Ruang Hampa + omega.jpg portrait for badges/stack/sidebar/
+# Pusat): the scanner had cached a fluffy beige creature, so
+# for the center variant the cache is deleted/ignored, scans
+# and hidden-WebView auto-sync are no-ops, and nothing live can
+# overwrite it. Alpha/Beta/Gamma live sync, login and token
+# sync untouched.
+# 2) Bottom dock (Obrolan/Orbit/Pusat) removed entirely from
+# Orbit home; hint sits cleanly at the bottom. Sidebar gains
+# "Panel Internal" (internal muse.ai panel, one-time sync
+# login) distinct from "Buka App Muse" (official app), plus
+# "Pusat Kendali"; Pusat panel also lists Panel Internal.
+# 3) Muse Talk typography eye-catching: bold sender-colored
+# names (Alpha red/Beta blue/Gamma emerald/Omega silver-gold/
+# Joe gold), muted timestamp, 15sp body at 1.35 line spacing,
+# paragraph breaks preserved, sender-tinted gradient bubble
+# with accent bar + asymmetric corners, max width ~82%, date
+# separator chips, long ids/URLs wrap via zero-width breaks,
+# file cards unchanged. Same bubble code serves Agent DM.
+# Omega ONLY; server untouched.
+# Omega v3.5 (code 10): Joe (screenshot sidebar): "menu panel
+# internal sama pusat kendali gausah ada". "Panel Internal" and
+# "Pusat Kendali" sidebar entries removed, Pusat panel UI and
+# its entry points deleted entirely. Final Omega sidebar:
+# Orbit, Ruang Hampa, Muse Talk, Agent, Quest, Data Bank,
+# Buka App Muse, Memory, Token (rows back to roomier 48dp).
+# Internal muse.ai panel code stays only as the Buka App
+# Muse fallback when the official app is missing; login/
+# token/avatar sync machinery unchanged. Everything else
+# v3.4 intact (pinned NieR boss, no dock, Muse Talk
+# typography, sun orbit). Omega ONLY; server untouched.
+# Omega v3.6 (code 11): Joe: "panel menunya dibikin lebih
+# eyecatching dong". Omega sidebar redesigned (agent APK
+# sidebars unchanged): deep-space nebula backdrop (violet-to-
+# blue gradient, glow blobs, tiny stars, rounded right corners,
+# accent edge line), header with larger pinned NieR boss
+# portrait in a silver-gold glow ring + bold "Omega" +
+# "Agent utama • Muse Galaxy" subtitle, login status pill
+# (green dot + duration, color follows state), team avatar
+# mini-stack under the header, grouped rows ORBIT (Orbit/
+# Ruang Hampa) / TIM (Muse Talk/Agent/Quest/Data Bank) /
+# SISTEM (Buka App Muse/Memory/Token) with per-menu colored
+# rounded icon chips, semibold labels, chevrons, translucent
+# rows, bright silver-blue gradient selected row with dark
+# text + glow border, press-scale feedback, scrollable row
+# area, footer hint + "Omega v3.6". Same 9 entries/navigation
+# as v3.5. Omega ONLY; server untouched.
+# Omega v3.7 (code 12): Joe (screenshot Ruang Hampa): "para agent
+# sedang bekerja menggunakan komputernya di meja kerja masing2 dan
+# kamu memiliki meja kerja sendiri yang diposisikan berada
+# dibelakang para agent untuk mengawasi pekerjaan mereka. buat
+# dalam konsep 3D free camera yang bisa digeser dan dizoom in
+# serta out sebebas mungkin". Omega Ruang Hampa is now a 3D
+# office (OfficeSceneView, OpenGL ES 2.0, procedural low-poly):
+# Alpha/Beta/Gamma chibi figures (A2 long white hair, 2B silver
+# bob + blindfold, 9S messy silver hair + blindfold) seated at
+# front-row desks typing at glowing monitors with scrolling code
+# bars, accent mug/lamp/keyboard lights, nameplates + green
+# status dots; Omega (long white hair, red eyes, tribal torso)
+# at a larger gold-trim executive desk on a raised platform
+# behind them with a triple-monitor array, looking left/right
+# supervising. Cozy dark room: starfield window + moon/planet,
+# glowing MUSE GALAXY sign, shelves with books, plants, floor +
+# hanging lamps, rug, wall clock, whiteboard chart, drifting
+# dust. Free camera: one-finger drag orbit yaw/pitch, pinch
+# zoom 2.0-26 (close-up to whole room), two-finger drag pan,
+# double-tap reset, inertia. Header/buttons unchanged, hint
+# text updated, name compact. Agent Ruang Hampa unchanged.
+# Omega ONLY; server untouched.
 # Deliver every APK under a UNIQUE versioned filename (e.g.
 # Alpha-v2.0.apk, copied next to Alpha.apk below): duplicate downloads
 # get a " (1)" suffix AFTER the .apk extension on Joe's phone, which
 # breaks Android file-type recognition.
 VARIANTS=(
-    "Omega:omega:#111111:8:3.3"
+    "Omega:omega:#111111:12:3.7"
     "Alpha:alpha:#D32F2F:22:5.2"
     "Beta:beta:#1565C0:23:5.3"
     "Gamma:gamma:#00A86B:25:5.5"

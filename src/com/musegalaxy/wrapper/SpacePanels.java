@@ -22,6 +22,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.text.Layout;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -127,6 +128,7 @@ final class SpacePanels {
     private final Set<String> tombstoneIds = new HashSet<>();
     private int lastQuestHash;
     private boolean agentFirstRender = true;
+    private String lastRenderedDay = "";
     private List<String> renderedAgentIds = new ArrayList<>();
     private boolean agentPlaceholderShown;
     private boolean forceScrollNextRender;
@@ -363,8 +365,8 @@ final class SpacePanels {
         avatarParams.leftMargin = dp(10);
         header.addView(headerAvatar, avatarParams);
 
-        // Omega v3.3: Muse Talk header shows the whole team
-        // (Omega live avatar + Alpha/Beta/Gamma portraits).
+        // Muse Talk header shows the whole team (Omega pinned
+        // boss + Alpha/Beta/Gamma portraits).
         if (center) {
             headerTeamStack = TeamAvatars.stack(activity, dp(34),
                     avatarSync);
@@ -983,7 +985,7 @@ final class SpacePanels {
             // Append only the new bubbles; existing ones (and Joe's
             // scroll position) are left untouched.
             for (int i = renderedAgentIds.size(); i < list.size(); i++) {
-                agentSection.list.addView(bubble(list.get(i)));
+                addMessageWithDate(list.get(i));
                 newCount++;
             }
         } else {
@@ -994,8 +996,9 @@ final class SpacePanels {
                         ? "Belum ada pesan di Muse Talk."
                         : "Belum ada DM dengan " + AGENT_NAME + "."));
             }
+            lastRenderedDay = "";
             for (Protocols.Msg msg : list) {
-                agentSection.list.addView(bubble(msg));
+                addMessageWithDate(msg);
             }
             newCount = list.size();
         }
@@ -1013,38 +1016,214 @@ final class SpacePanels {
         agentFirstRender = false;
     }
 
+    /** Omega v3.4 typography: sender accent colors (Joe gold,
+     *  Omega silver-gold, Alpha red, Beta blue, Gamma emerald). */
+    private int senderColor(String sender) {
+        String name = sender == null ? "" : sender.trim();
+        if ("Joe".equalsIgnoreCase(name)
+                || "Mastermind".equalsIgnoreCase(name)) {
+            return Color.rgb(250, 204, 21);
+        }
+        if ("Omega".equalsIgnoreCase(name)) {
+            return Color.rgb(232, 213, 168);
+        }
+        if ("Alpha".equalsIgnoreCase(name)) {
+            return Color.rgb(255, 107, 107);
+        }
+        if ("Beta".equalsIgnoreCase(name)) {
+            return Color.rgb(96, 165, 250);
+        }
+        if ("Gamma".equalsIgnoreCase(name)) {
+            return Color.rgb(52, 211, 153);
+        }
+        return accentBright;
+    }
+
+    private static int mix(int color, int base, float colorFrac) {
+        return Color.rgb(
+                Math.round(Color.red(color) * colorFrac
+                        + Color.red(base) * (1f - colorFrac)),
+                Math.round(Color.green(color) * colorFrac
+                        + Color.green(base) * (1f - colorFrac)),
+                Math.round(Color.blue(color) * colorFrac
+                        + Color.blue(base) * (1f - colorFrac)));
+    }
+
+    /** Zero-width breaks inside very long tokens (ids/URLs) so
+     *  they wrap cleanly instead of stretching the bubble.
+     *  Display only; long-press copy keeps the original text. */
+    private static String wrapLongTokens(String text) {
+        StringBuilder out = new StringBuilder(text.length() + 16);
+        for (String token : text.split("(?<=\\s)|(?=\\s)")) {
+            if (token.length() > 24
+                    && !token.trim().isEmpty()) {
+                for (int i = 0; i < token.length(); i++) {
+                    if (i > 0 && i % 14 == 0) {
+                        out.append('\u200b');
+                    }
+                    out.append(token.charAt(i));
+                }
+            } else {
+                out.append(token);
+            }
+        }
+        return out.toString();
+    }
+
+    /** Date separator chip when the day changes (v3.4). */
+    private void addMessageWithDate(Protocols.Msg msg) {
+        long ms = parseCreatedAt(msg.createdAt);
+        if (ms > 0) {
+            if (ms < 100000000000L) {
+                ms *= 1000L;
+            }
+            java.util.Calendar cal = java.util.Calendar.getInstance();
+            cal.setTimeInMillis(ms);
+            String day = cal.get(java.util.Calendar.YEAR) + "-"
+                    + cal.get(java.util.Calendar.DAY_OF_YEAR);
+            if (!day.equals(lastRenderedDay)) {
+                lastRenderedDay = day;
+                java.util.Calendar today =
+                        java.util.Calendar.getInstance();
+                java.util.Calendar yesterday =
+                        java.util.Calendar.getInstance();
+                yesterday.add(java.util.Calendar.DAY_OF_YEAR, -1);
+                String label;
+                if (cal.get(java.util.Calendar.YEAR)
+                        == today.get(java.util.Calendar.YEAR)
+                        && cal.get(java.util.Calendar.DAY_OF_YEAR)
+                        == today.get(java.util.Calendar.DAY_OF_YEAR)) {
+                    label = "Hari ini";
+                } else if (cal.get(java.util.Calendar.YEAR)
+                        == yesterday.get(java.util.Calendar.YEAR)
+                        && cal.get(java.util.Calendar.DAY_OF_YEAR)
+                        == yesterday.get(
+                                java.util.Calendar.DAY_OF_YEAR)) {
+                    label = "Kemarin";
+                } else {
+                    label = new java.text.SimpleDateFormat(
+                            "EEEE, d MMM yyyy", new Locale("id", "ID"))
+                            .format(new java.util.Date(ms));
+                }
+                TextView chip = new TextView(activity);
+                chip.setText(label);
+                chip.setTextSize(11);
+                chip.setTypeface(Typeface.create("sans-serif-medium",
+                        Typeface.NORMAL));
+                chip.setLetterSpacing(0.06f);
+                chip.setTextColor(Color.argb(210, 195, 208, 238));
+                chip.setGravity(Gravity.CENTER);
+                chip.setPadding(dp(14), dp(5), dp(14), dp(5));
+                chip.setBackground(gradient(new int[]{
+                                Color.argb(120, 40, 48, 82),
+                                Color.argb(120, 22, 26, 48)},
+                        GradientDrawable.Orientation.LEFT_RIGHT, dp(14),
+                        Color.argb(70, 160, 180, 230)));
+                LinearLayout chipRow = new LinearLayout(activity);
+                chipRow.setGravity(Gravity.CENTER);
+                chipRow.addView(chip);
+                LinearLayout.LayoutParams chipParams =
+                        new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT);
+                chipParams.topMargin = dp(14);
+                chipParams.bottomMargin = dp(8);
+                chipRow.setLayoutParams(chipParams);
+                agentSection.list.addView(chipRow);
+            }
+        }
+        agentSection.list.addView(bubble(msg));
+    }
+
     private View bubble(Protocols.Msg msg) {
         boolean own = "Joe".equalsIgnoreCase(msg.sender);
         String[] target = new String[1];
         String body = Protocols.displayText(msg.text, target);
         List<Protocols.Attachment> attachments =
                 Protocols.attachmentsOf(msg.text);
+        int sender = senderColor(msg.sender);
+        int screenW = activity.getResources().getDisplayMetrics()
+                .widthPixels;
+        int maxBubbleW = Math.round(screenW * 0.82f)
+                - (center ? dp(42) : dp(38));
+        int maxBodyW = Math.max(dp(180), maxBubbleW - dp(34));
 
+        // Bubble shell: sender-tinted dark gradient, accent stroke,
+        // asymmetric corners (small corner toward the avatar).
         LinearLayout bubble = new LinearLayout(activity);
-        bubble.setOrientation(LinearLayout.VERTICAL);
-        bubble.setPadding(dp(14), dp(10), dp(14), dp(10));
+        bubble.setOrientation(LinearLayout.HORIZONTAL);
         bubble.setElevation(dp(4));
-        bubble.setBackground(own
-                ? gradient(new int[]{accentDark,
-                        accent, accentBright},
-                        GradientDrawable.Orientation.TL_BR, dp(20),
-                        Color.argb(120, 255, 160, 160))
-                : glassPanel(dp(20), 140));
+        GradientDrawable shell = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{
+                        mix(sender, Color.rgb(17, 19, 36), 0.16f),
+                        mix(sender, Color.rgb(10, 12, 26), 0.07f)});
+        shell.setShape(GradientDrawable.RECTANGLE);
+        float r = dp(20);
+        float small = dp(6);
+        shell.setCornerRadii(own
+                ? new float[]{r, r, r, r, small, small, r, r}
+                : new float[]{small, small, r, r, r, r, r, r});
+        shell.setStroke(Math.max(1, dp(1)),
+                Color.argb(115, Color.red(sender), Color.green(sender),
+                        Color.blue(sender)));
+        bubble.setBackground(shell);
 
-        TextView meta = new TextView(activity);
+        // Accent bar on the avatar side (left incoming, right own).
+        View bar = new View(activity);
+        GradientDrawable barBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{
+                        sender,
+                        Color.argb(40, Color.red(sender),
+                                Color.green(sender), Color.blue(sender))});
+        barBg.setCornerRadius(dp(3));
+        bar.setBackground(barBg);
+        LinearLayout.LayoutParams barParams =
+                new LinearLayout.LayoutParams(dp(3),
+                        ViewGroup.LayoutParams.MATCH_PARENT);
+        barParams.topMargin = dp(10);
+        barParams.bottomMargin = dp(10);
+        if (own) {
+            barParams.rightMargin = dp(11);
+        } else {
+            barParams.leftMargin = dp(11);
+        }
+
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(own ? dp(14) : dp(11), dp(10),
+                own ? dp(11) : dp(14), dp(11));
+
+        // Meta row: bold colored sender name + muted timestamp.
+        LinearLayout metaRow = new LinearLayout(activity);
+        metaRow.setOrientation(LinearLayout.HORIZONTAL);
+        metaRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView nameView = new TextView(activity);
         String who = msg.sender == null || msg.sender.isEmpty()
                 ? "?" : msg.sender;
         if (target[0] != null && !target[0].isEmpty()) {
-            who = who + " → " + target[0];
+            who = who + " \u2192 " + target[0];
         }
+        nameView.setText(who);
+        nameView.setTextSize(13.5f);
+        nameView.setTypeface(Typeface.create("sans-serif-medium",
+                Typeface.BOLD));
+        nameView.setLetterSpacing(0.02f);
+        nameView.setTextColor(sender);
+        metaRow.addView(nameView);
         String time = Protocols.formatTime(msg.createdAt);
-        meta.setText(time.isEmpty() ? who : who + "  •  " + time);
-        meta.setTextSize(11.5f);
-        meta.setTypeface(Typeface.create("sans-serif-medium",
-                Typeface.NORMAL));
-        meta.setTextColor(own ? Color.argb(220, 255, 225, 225)
-                : Color.argb(200, 255, 160, 160));
-        bubble.addView(meta);
+        if (!time.isEmpty()) {
+            TextView timeView = new TextView(activity);
+            timeView.setText(time);
+            timeView.setTextSize(11);
+            timeView.setTextColor(Color.argb(165, 175, 190, 220));
+            LinearLayout.LayoutParams timeParams =
+                    new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+            timeParams.leftMargin = dp(8);
+            metaRow.addView(timeView, timeParams);
+        }
+        content.addView(metaRow);
 
         // Long-press copies the clean message text (caption included,
         // DM/file markers and name/date header excluded). File-only
@@ -1057,53 +1236,60 @@ final class SpacePanels {
             return true;
         };
         bubble.setOnLongClickListener(copyListener);
-        meta.setOnLongClickListener(copyListener);
+        metaRow.setOnLongClickListener(copyListener);
 
         if (!body.isEmpty()) {
             TextView bodyView = new TextView(activity);
             bodyView.setOnLongClickListener(copyListener);
-            bodyView.setText(body);
+            bodyView.setText(wrapLongTokens(
+                    body.replaceAll("\\n{3,}", "\n\n")));
             bodyView.setTextSize(15);
-            bodyView.setTextColor(Color.WHITE);
-            bodyView.setLineSpacing(dp(2), 1f);
-            bodyView.setMaxWidth(own ? dp(277) : dp(238));
+            bodyView.setTextColor(Color.rgb(240, 244, 255));
+            bodyView.setLineSpacing(0f, 1.35f);
+            bodyView.setBreakStrategy(
+                    Layout.BREAK_STRATEGY_SIMPLE);
+            bodyView.setMaxWidth(maxBodyW);
             LinearLayout.LayoutParams bodyParams =
                     new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT);
-            bodyParams.topMargin = dp(3);
-            bubble.addView(bodyView, bodyParams);
+            bodyParams.topMargin = dp(4);
+            content.addView(bodyView, bodyParams);
         }
 
-        // File cards (v3.4): one per [[MG-FILE:...]] marker, caption
-        // text above them. Works the same for Alpha-sent and
-        // Joe-sent files; the raw marker is never shown.
+        // File cards: one per [[MG-FILE:...]] marker, caption text
+        // above them. Works the same for agent-sent and Joe-sent
+        // files; the raw marker is never shown.
         for (Protocols.Attachment att : attachments) {
             View card = fileCard(att, own, copyListener);
             LinearLayout.LayoutParams cardParams =
                     new LinearLayout.LayoutParams(
-                            dp(own ? 252 : 240),
+                            Math.min(dp(252), maxBodyW),
                             ViewGroup.LayoutParams.WRAP_CONTENT);
             cardParams.topMargin = dp(8);
-            bubble.addView(card, cardParams);
+            content.addView(card, cardParams);
+        }
+
+        if (own) {
+            bubble.addView(content);
+            bubble.addView(bar, barParams);
+        } else {
+            bubble.addView(bar, barParams);
+            bubble.addView(content);
         }
 
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(own ? Gravity.RIGHT : Gravity.LEFT);
         if (!own) {
-            // Avatar beside the bubble. Muse Talk room (v3.3):
-            // Alpha/Beta/Gamma show their bundled team portraits
-            // with colored rings, Omega its live-synced avatar,
-            // unknown senders a letter. Agent DM: live avatar.
+            // Avatar beside the bubble. Muse Talk room: team
+            // portraits with colored rings (Omega pinned boss,
+            // v3.4), unknown senders a letter. Agent DM: live
+            // avatar (Alpha/Beta/Gamma sync untouched).
             AvatarSync.AvatarBadge badge;
             if (center) {
                 badge = TeamAvatars.badgeForSender(activity, dp(34),
                         msg.sender);
-                if (avatarSync != null
-                        && AGENT_NAME.equalsIgnoreCase(msg.sender)) {
-                    avatarSync.register(badge);
-                }
             } else {
                 badge = new AvatarSync.AvatarBadge(activity, dp(30),
                         AGENT_NAME.substring(0, 1), accent);
@@ -1132,8 +1318,8 @@ final class SpacePanels {
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        rowParams.topMargin = dp(5);
-        rowParams.bottomMargin = dp(5);
+        rowParams.topMargin = dp(4);
+        rowParams.bottomMargin = dp(4);
         row.setLayoutParams(rowParams);
         return row;
     }

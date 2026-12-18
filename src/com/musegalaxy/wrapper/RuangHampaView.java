@@ -91,6 +91,9 @@ final class RuangHampaView extends FrameLayout {
     }
 
     private final SceneView scene;
+    // Omega v3.7: center Ruang Hampa is the 3D office instead
+    // of the living-avatar void (agents unchanged).
+    private final OfficeSceneView office;
     private final TextView statusChip;
     private TextView syncStatus;
     private final AvatarSync avatarSync;
@@ -131,7 +134,8 @@ final class RuangHampaView extends FrameLayout {
 
         voice = new VoicePlayer(context);
         scene = new SceneView(context, avatarSync, agentName, accentColor, hasVoice);
-        addView(scene, new LayoutParams(
+        office = isCenter ? new OfficeSceneView(context) : null;
+        addView(office != null ? office : scene, new LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         // Top bar: back to Orbit, title, sidebar hamburger (the
@@ -210,7 +214,7 @@ final class RuangHampaView extends FrameLayout {
 
         TextView name = new TextView(context);
         name.setText(agentName);
-        name.setTextSize(34);
+        name.setTextSize(isCenter ? 26 : 34);
         name.setTypeface(Typeface.create("sans-serif-light",
                 Typeface.NORMAL));
         name.setLetterSpacing(0.14f);
@@ -235,9 +239,13 @@ final class RuangHampaView extends FrameLayout {
         column.addView(statusChip, chipParams);
 
         TextView hint = new TextView(context);
-        hint.setText("Sentuh " + agentName + " (pelan-pelan)"
-                + "  •  geser untuk parallax"
-                + "  •  avatar sinkron live");
+        hint.setText(isCenter
+                ? "Geser untuk memutar  •  cubit zoom"
+                        + "  •  dua jari geser pan"
+                        + "  •  ketuk dua kali reset"
+                : "Sentuh " + agentName + " (pelan-pelan)"
+                        + "  •  geser untuk parallax"
+                        + "  •  avatar sinkron live");
         hint.setTextSize(12);
         hint.setTextColor(Color.argb(165, 185, 200, 230));
         hint.setGravity(Gravity.CENTER);
@@ -251,8 +259,7 @@ final class RuangHampaView extends FrameLayout {
         // captured yet (the bundled picture is showing instead).
         syncStatus = new TextView(context);
         syncStatus.setText(isCenter
-                ? "avatar belum tersinkron — login sekali lewat"
-                        + " Obrolan di Orbit"
+                ? "avatar belum tersinkron"
                 : "avatar belum tersinkron"
                         + " — buka Panel Muse sekali");
         syncStatus.setTextSize(11.5f);
@@ -411,8 +418,12 @@ final class RuangHampaView extends FrameLayout {
 
     void start() {
         started = true;
-        scene.start();
-        scene.greet();
+        if (office != null) {
+            office.startRendering();
+        } else {
+            scene.start();
+            scene.greet();
+        }
         // Resync on entering so the live avatar is current
         // (MainActivity also scans on open; scan() self-guards),
         // then keep checking every 30s while the void is open.
@@ -429,6 +440,9 @@ final class RuangHampaView extends FrameLayout {
     void stop() {
         started = false;
         removeCallbacks(resyncTicker);
+        if (office != null) {
+            office.stopRendering();
+        }
         scene.stop();
         voice.stopUnlessKeptAlive();
     }
