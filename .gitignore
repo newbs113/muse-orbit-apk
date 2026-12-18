@@ -8,3 +8,6 @@ app.db*
 node_modules/
 .venv/
 __pycache__/
+*.keystore
+signing.properties
+*-scoped-token.txt
